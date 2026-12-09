@@ -1,0 +1,40 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pdfs:
+    name: Send the PDFs the tests write
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Run the tests
+        # A failing test shouldn't stop the upload: VisualCI shows what changed either way.
+        run: mvn -B -ntp package -pl '!flying-saucer-chrome-pdf' -Dmaven.test.failure.ignore=true
+      - name: Collect the PDFs
+        run: |
+          # TestUtils.printFile writes each test's PDF to its module's target folder.
+          for f in flying-saucer-*/target/*.pdf; do
+            module=${f%%/*}
+            mkdir -p "out/${module#flying-saucer-}"
+            cp "$f" "out/${module#flying-saucer-}/"
+          done
+          find out -name '*.pdf' | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.44
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: out
